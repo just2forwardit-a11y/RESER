@@ -1,5 +1,6 @@
-import { useState } from 'react'
+import { useState, useEffect } from 'react'
 import { Search, Filter, Users, Calendar, Globe, Mail, MoreVertical, Eye, Edit, Download } from 'lucide-react'
+import { guestsDb } from '../lib/db'
 
 interface GuestsProps {
   user: any
@@ -8,17 +9,28 @@ interface GuestsProps {
 export default function Guests({ user }: GuestsProps) {
   const [searchTerm, setSearchTerm] = useState('')
   const [nationalityFilter, setNationalityFilter] = useState('all')
+  const [guests, setGuests] = useState<any[]>([])
 
-  const guests = [
-    { id: 1, firstName: 'James', lastName: 'Wilson', nationality: 'United Kingdom', email: 'james.wilson@email.com', phone: '+44 7700 900123', dateOfBirth: '1985-03-15', passportNumber: 'GB1234567', passportExpiry: '2030-03-15', totalBookings: 3, agent: 'Travel World UK', lastVisit: '2024-12-10' },
-    { id: 2, firstName: 'Priya', lastName: 'Sharma', nationality: 'India', email: 'priya.s@email.com', phone: '+91 98765 43210', dateOfBirth: '1990-07-22', passportNumber: 'IN987654321', passportExpiry: '2029-07-22', totalBookings: 2, agent: 'Asian Tours Pvt', lastVisit: '2024-11-20' },
-    { id: 3, firstName: 'Hans', lastName: 'Mueller', nationality: 'Germany', email: 'hans.m@email.com', phone: '+49 170 1234567', dateOfBirth: '1978-11-08', passportNumber: 'DE4567890', passportExpiry: '2028-11-08', totalBookings: 4, agent: 'Euro Travel Group', lastVisit: '2025-01-15' },
-    { id: 4, firstName: 'Sarah', lastName: 'Johnson', nationality: 'Australia', email: 'sarah.j@email.com', phone: '+61 400 123 456', dateOfBirth: '1992-05-30', passportNumber: 'AU789012345', passportExpiry: '2032-05-30', totalBookings: 1, agent: 'Global Holidays', lastVisit: null },
-    { id: 5, firstName: 'Ahmed', lastName: 'Al-Farsi', nationality: 'Saudi Arabia', email: 'ahmed.f@email.com', phone: '+966 50 123 4567', dateOfBirth: '1988-09-12', passportNumber: 'SA9876543', passportExpiry: '2027-09-12', totalBookings: 5, agent: 'Des Adventures', lastVisit: '2025-01-05' },
-    { id: 6, firstName: 'Chen', lastName: 'Wei', nationality: 'China', email: 'chen.wei@email.com', phone: '+86 138 0000 1111', dateOfBirth: '1995-02-28', passportNumber: 'CN12345678', passportExpiry: '2030-02-28', totalBookings: 1, agent: 'New Horizon Tours', lastVisit: '2024-10-15' },
-  ]
+  useEffect(() => {
+    guestsDb.getAll().then(data => {
+      setGuests(data.map(g => ({
+        id: g.id,
+        firstName: g.first_name,
+        lastName: g.last_name,
+        nationality: g.nationality || '',
+        email: g.email || '',
+        phone: g.phone || '',
+        dateOfBirth: g.date_of_birth || '',
+        passportNumber: g.passport_number || '',
+        passportExpiry: g.passport_expiry || '',
+        totalBookings: g.total_bookings || 0,
+        agent: g.agent_name || '',
+        lastVisit: g.last_visit || null,
+      })))
+    })
+  }, [])
 
-  const nationalities = ['all', ...Array.from(new Set(guests.map(g => g.nationality)))]
+  const nationalities = ['all', ...Array.from(new Set(guests.map(g => g.nationality).filter(Boolean)))]
 
   const filteredGuests = guests.filter(guest => {
     const matchesSearch = guest.firstName.toLowerCase().includes(searchTerm.toLowerCase()) ||

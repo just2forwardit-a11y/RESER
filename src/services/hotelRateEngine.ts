@@ -83,18 +83,9 @@ export interface EngineOutput {
 }
 
 // ============================================================
-// MOCK RATE DATA (from Rate Management localStorage)
+// MOCK RATE DATA (fallback for when Supabase rates are unavailable)
 // ============================================================
 const getMockRates = (): HotelRateRecord[] => {
-  // Try loading from localStorage first (Rate Management)
-  try {
-    const stored = localStorage.getItem('hotelRates');
-    if (stored) {
-      const parsed = JSON.parse(stored);
-      if (Array.isArray(parsed) && parsed.length > 0) return parsed;
-    }
-  } catch {}
-
   // Fallback mock data
   return [
     {

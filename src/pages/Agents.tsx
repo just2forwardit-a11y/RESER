@@ -1,3 +1,4 @@
+import { agentsDb, settingsDb, Agent as DbAgent } from '../lib/db'
 import { useState, useEffect } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { Search, Plus, Edit, Trash2, Mail, Phone, Globe, Building2, MoreVertical, MapPin, Calendar } from 'lucide-react'
@@ -55,33 +56,26 @@ export default function Agents({ user }: AgentsProps) {
     salesPerson: '',
   })
 
-  // Load agent settings from localStorage
+  const [agents, setAgents] = useState<any[]>([])
+  const [loadingAgents, setLoadingAgents] = useState(true)
+
   useEffect(() => {
-    const stored = localStorage.getItem('systemSettings')
-    if (stored) {
-      const settings = JSON.parse(stored)
-      if (settings.agentSettings) {
-        setAgentSettings(settings.agentSettings)
-      }
-    }
+    settingsDb.get('systemSettings').then(settings => {
+      if (settings?.agentSettings) setAgentSettings(settings.agentSettings)
+    })
+    agentsDb.getAll().then(data => {
+      setAgents(data)
+      setLoadingAgents(false)
+    })
   }, [])
 
   const showReservationExec = agentSettings.assignmentMode === 'both' || agentSettings.singleAssignmentType === 'reservation'
   const showSalesPerson = agentSettings.assignmentMode === 'both' || agentSettings.singleAssignmentType === 'sales'
 
-  const agents = [
-    { id: 1, company: 'Travel World UK', contact: 'John Smith', email: 'info@travelworld.co.uk', phone: '+44 20 7123 4567', country: 'United Kingdom', city: 'London', totalBookings: 45, totalRevenue: 'AED 225,000', lastBooking: '2025-01-25', status: 'active' },
-    { id: 2, company: 'Asian Tours Pvt', contact: 'Priya Sharma', email: 'bookings@asiantours.com', phone: '+91 98765 43210', country: 'India', city: 'Mumbai', totalBookings: 32, totalRevenue: 'AED 156,000', lastBooking: '2025-01-27', status: 'active' },
-    { id: 3, company: 'Euro Travel Group', contact: 'Hans Mueller', email: 'reservations@eurotravel.com', phone: '+49 30 1234 5678', country: 'Germany', city: 'Berlin', totalBookings: 28, totalRevenue: 'AED 134,000', lastBooking: '2025-01-26', status: 'active' },
-    { id: 4, company: 'Global Holidays', contact: 'Sarah Johnson', email: 'booking@globalholidays.com', phone: '+61 2 9876 5432', country: 'Australia', city: 'Sydney', totalBookings: 19, totalRevenue: 'AED 89,000', lastBooking: '2025-01-20', status: 'active' },
-    { id: 5, company: 'Des Adventures', contact: 'Mike van der Berg', email: 'info@desadventures.com', phone: '+27 11 234 5678', country: 'South Africa', city: 'Johannesburg', totalBookings: 15, totalRevenue: 'AED 72,000', lastBooking: '2025-01-18', status: 'inactive' },
-    { id: 6, company: 'New Horizon Tours', contact: 'Chen Wei', email: 'contact@newhorizon.cn', phone: '+86 138 0000 0000', country: 'China', city: 'Beijing', totalBookings: 8, totalRevenue: 'AED 38,000', lastBooking: '2025-01-28', status: 'active' },
-  ]
-
   const filteredAgents = agents.filter(agent => 
     agent.company.toLowerCase().includes(searchTerm.toLowerCase()) ||
-    agent.contact.toLowerCase().includes(searchTerm.toLowerCase()) ||
-    agent.country.toLowerCase().includes(searchTerm.toLowerCase())
+    (agent.contact || '').toLowerCase().includes(searchTerm.toLowerCase()) ||
+    (agent.country || '').toLowerCase().includes(searchTerm.toLowerCase())
   )
 
   return (
@@ -362,7 +356,26 @@ export default function Agents({ user }: AgentsProps) {
                 Cancel
               </button>
               <button
-                onClick={() => setShowAddModal(false)}
+                onClick={async () => {
+                  if (!newAgent.company) return
+                  const saved = await agentsDb.create({
+                    company: newAgent.company,
+                    contact: newAgent.contact,
+                    email: newAgent.email,
+                    phone: newAgent.phone,
+                    country: newAgent.country,
+                    city: newAgent.city,
+                    address: newAgent.address,
+                    website: newAgent.website,
+                    notes: newAgent.notes,
+                    reservation_exec: newAgent.reservationExec,
+                    sales_person: newAgent.salesPerson,
+                    status: 'active',
+                    total_bookings: 0,
+                  })
+                  if (saved) setAgents(prev => [...prev, saved])
+                  setShowAddModal(false)
+                }}
                 className="flex items-center gap-2 bg-amber-500 hover:bg-amber-600 text-white px-6 py-2.5 rounded-lg font-medium transition-colors"
               >
                 <Plus className="w-5 h-5" />

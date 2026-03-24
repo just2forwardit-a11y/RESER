@@ -1,3 +1,4 @@
+import { settingsDb } from '../lib/db'
 import { useState, useEffect } from 'react'
 import { Settings as SettingsIcon, Hash, TrendingUp, Receipt, RotateCcw, CheckCircle, Plus, Trash2, Save, Users } from 'lucide-react'
 
@@ -55,13 +56,14 @@ export default function Settings({ user }: SettingsProps) {
   const [newService, setNewService] = useState({ name: '', icon: '⭐', value: 20 })
 
   useEffect(() => {
-    const stored = localStorage.getItem('systemSettings')
-    if (stored) setSettings(JSON.parse(stored))
+    settingsDb.get('systemSettings').then(stored => {
+      if (stored) setSettings(stored)
+    })
   }, [])
 
   const save = (updated: typeof settings) => {
     setSettings(updated)
-    localStorage.setItem('systemSettings', JSON.stringify(updated))
+    settingsDb.set('systemSettings', updated)
     setSaved(true)
     setTimeout(() => setSaved(false), 2000)
   }

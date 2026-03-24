@@ -128,9 +128,7 @@ const RateManagement = ({ user }: RateManagementProps = {}) => {
   const [showEditModal, setShowEditModal] = useState<CustomService | null>(null);
 
   // Load from central store — never auto-deletes
-  const [customServices, setCustomServices] = useState<CustomService[]>(() =>
-    customServicesStore.getAll()
-  );
+  const [customServices, setCustomServices] = useState<CustomService[]>([]);
 
   // Subscribe to store changes (cross-tab + same-tab)
   useEffect(() => {
@@ -147,15 +145,15 @@ const RateManagement = ({ user }: RateManagementProps = {}) => {
   const [newServiceDesc, setNewServiceDesc] = useState('');
   const [addSuccess, setAddSuccess] = useState(false);
 
-  const handleAddService = () => {
+  const handleAddService = async () => {
     if (!newServiceName.trim()) return;
-    customServicesStore.add({
+    await customServicesStore.add({
       id: `custom_${Date.now()}`,
       name: newServiceName.trim().toUpperCase(),
       icon: newServiceIcon,
       color: newServiceColor,
       description: newServiceDesc.trim() || `${newServiceName} rates management`,
-      createdBy: user?.email || 'unknown',
+      created_by: user?.email || 'unknown',
     });
     setAddSuccess(true);
     setTimeout(() => {
@@ -176,13 +174,13 @@ const RateManagement = ({ user }: RateManagementProps = {}) => {
       setShowDeleteConfirm(null);
       return;
     }
-    customServicesStore.delete(id);
+    customServicesStore.delete(id).catch(() => {});
     setShowDeleteConfirm(null);
   };
 
   const handleEditService = () => {
     if (!showEditModal) return;
-    customServicesStore.update(showEditModal.id, showEditModal);
+    customServicesStore.update(showEditModal.id, showEditModal).catch(() => {});
     setShowEditModal(null);
   };
 

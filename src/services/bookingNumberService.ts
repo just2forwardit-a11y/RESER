@@ -1,172 +1,87 @@
-// Booking Number Service
-// Generates booking numbers ONLY when status is changed to "Confirmed"
-// Format: ENQ-2025-001 (configurable via Settings)
-
-const STORAGE_KEY = 'bookingNumberCounter'
-const SETTINGS_KEY = 'bookingNumberSettings'
-const CONFIRMED_NUMBERS_KEY = 'confirmedBookingNumbers'
+import { settingsDb, bookingCounterDb } from '../lib/db'
 
 export interface BookingNumberSettings {
-  prefix: string
-  separator: string
-  includeYear: boolean
-  yearFormat: 'YYYY' | 'YY'
-  includeMonth: boolean
-  paddingDigits: number
-  startingNumber: number
-  currentCounter: number
-  resetAnnually: boolean
+  prefix: string; separator: string; includeYear: boolean; yearFormat: 'YYYY' | 'YY';
+  includeMonth: boolean; paddingDigits: number; startingNumber: number; currentCounter: number; resetAnnually: boolean;
 }
 
 const defaultSettings: BookingNumberSettings = {
-  prefix: 'ENQ',
-  separator: '-',
-  includeYear: true,
-  yearFormat: 'YYYY',
-  includeMonth: false,
-  paddingDigits: 3,
-  startingNumber: 1,
-  currentCounter: 1,
-  resetAnnually: true,
+  prefix: 'ENQ', separator: '-', includeYear: true, yearFormat: 'YYYY',
+  includeMonth: false, paddingDigits: 3, startingNumber: 1, currentCounter: 1, resetAnnually: true,
 }
 
 export const bookingNumberService = {
-  getSettings(): BookingNumberSettings {
+  async getSettings(): Promise<BookingNumberSettings> {
     try {
-      const saved = localStorage.getItem(SETTINGS_KEY)
-      return saved ? { ...defaultSettings, ...JSON.parse(saved) } : defaultSettings
-    } catch {
-      return defaultSettings
-    }
-  },
-
-  saveSettings(settings: BookingNumberSettings) {
-    localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings))
-  },
-
-  getCurrentCounter(): number {
-    try {
-      const saved = localStorage.getItem(STORAGE_KEY)
-      if (saved) {
-        const data = JSON.parse(saved)
-        // Check if we need to reset annually
-        const settings = this.getSettings()
-        if (settings.resetAnnually) {
-          const currentYear = new Date().getFullYear()
-          if (data.year !== currentYear) {
-            // New year - reset counter
-            const newData = { counter: settings.startingNumber, year: currentYear }
-            localStorage.setItem(STORAGE_KEY, JSON.stringify(newData))
-            return settings.startingNumber
-          }
+      const sysSettings = await settingsDb.get('systemSettings')
+      if (sysSettings?.bookingNumber) {
+        const bn = sysSettings.bookingNumber
+        return {
+          prefix: bn.prefix || 'ENQ', separator: bn.separator || '-', includeYear: bn.includeYear ?? true,
+          yearFormat: bn.yearFormat || 'YYYY', includeMonth: bn.includeMonth ?? false, paddingDigits: bn.paddingDigits || 3,
+          startingNumber: bn.sequenceStart || 1, currentCounter: bn.currentCounter || 1, resetAnnually: bn.resetAnnually ?? true,
         }
-        return data.counter || settings.startingNumber
       }
-      const settings = this.getSettings()
-      return settings.startingNumber
-    } catch {
-      return 1
-    }
+    } catch {}
+    return defaultSettings
   },
 
-  // Generate booking number - called ONLY when status = Confirmed
-  generate(enquiryRef?: string): string {
-    // Check if this enquiry already has a booking number
+  async generate(enquiryRef?: string): Promise<string> {
+    await bookingCounterDb.ensureExists()
     if (enquiryRef) {
-      const existing = this.getByEnquiryRef(enquiryRef)
+      const existing = await this.getByEnquiryRef(enquiryRef)
       if (existing) return existing
     }
-
-    const settings = this.getSettings()
-    const counter = this.getCurrentCounter()
+    const settings = await this.getSettings()
+    const counterData = await bookingCounterDb.get()
     const year = new Date().getFullYear()
+    let counter = settings.startingNumber
+    let existingMap: Record<string, string> = {}
+    if (counterData) {
+      existingMap = counterData.enquiry_ref_map || {}
+      if (settings.resetAnnually && counterData.year !== year) { counter = settings.startingNumber }
+      else { counter = counterData.counter }
+    }
     const month = String(new Date().getMonth() + 1).padStart(2, '0')
-
-    // Format number with padding
     const paddedNumber = String(counter).padStart(settings.paddingDigits, '0')
-
-    // Build the booking number
-    let bookingNumber = settings.prefix
     const sep = settings.separator
-
-    if (settings.includeYear) {
-      const yearStr = settings.yearFormat === 'YY' ? String(year).slice(-2) : String(year)
-      bookingNumber += sep + yearStr
-    }
-
-    if (settings.includeMonth) {
-      bookingNumber += sep + month
-    }
-
+    let bookingNumber = settings.prefix
+    if (settings.includeYear) bookingNumber += sep + (settings.yearFormat === 'YY' ? String(year).slice(-2) : String(year))
+    if (settings.includeMonth) bookingNumber += sep + month
     bookingNumber += sep + paddedNumber
-
-    // Increment counter
-    const nextCounter = counter + 1
-    localStorage.setItem(STORAGE_KEY, JSON.stringify({ counter: nextCounter, year }))
-
-    // Update settings counter
-    const updatedSettings = { ...settings, currentCounter: nextCounter }
-    localStorage.setItem(SETTINGS_KEY, JSON.stringify(updatedSettings))
-
-    // Save the mapping of enquiry ref to booking number
-    if (enquiryRef) {
-      this.saveMapping(enquiryRef, bookingNumber)
-    }
-
+    if (enquiryRef) existingMap[enquiryRef] = bookingNumber
+    await bookingCounterDb.update(counter + 1, year, existingMap)
     return bookingNumber
   },
 
-  // Save enquiry ref → booking number mapping
-  saveMapping(enquiryRef: string, bookingNumber: string) {
-    try {
-      const existing = JSON.parse(localStorage.getItem(CONFIRMED_NUMBERS_KEY) || '{}')
-      existing[enquiryRef] = bookingNumber
-      localStorage.setItem(CONFIRMED_NUMBERS_KEY, JSON.stringify(existing))
-    } catch {}
+  async getByEnquiryRef(enquiryRef: string): Promise<string | null> {
+    const data = await bookingCounterDb.get()
+    return data?.enquiry_ref_map?.[enquiryRef] || null
   },
 
-  // Get booking number by enquiry ref (prevents duplicates)
-  getByEnquiryRef(enquiryRef: string): string | null {
-    try {
-      const existing = JSON.parse(localStorage.getItem(CONFIRMED_NUMBERS_KEY) || '{}')
-      return existing[enquiryRef] || null
-    } catch {
-      return null
+  async removeMapping(enquiryRef: string): Promise<void> {
+    const data = await bookingCounterDb.get()
+    if (data) {
+      const map = { ...data.enquiry_ref_map }
+      delete map[enquiryRef]
+      await bookingCounterDb.update(data.counter, data.year, map)
     }
   },
 
-  // Remove mapping when status changed away from Confirmed
-  removeMapping(enquiryRef: string) {
-    try {
-      const existing = JSON.parse(localStorage.getItem(CONFIRMED_NUMBERS_KEY) || '{}')
-      delete existing[enquiryRef]
-      localStorage.setItem(CONFIRMED_NUMBERS_KEY, JSON.stringify(existing))
-    } catch {}
+  async resetCounter(): Promise<void> {
+    const settings = await this.getSettings()
+    await bookingCounterDb.update(settings.startingNumber, new Date().getFullYear(), {})
   },
 
-  // Reset counter (admin only)
-  resetCounter() {
-    const settings = this.getSettings()
-    const year = new Date().getFullYear()
-    localStorage.setItem(STORAGE_KEY, JSON.stringify({ counter: settings.startingNumber, year }))
-  },
-
-  // Preview format without incrementing
   preview(settings: BookingNumberSettings, num?: number): string {
     const counter = num || settings.startingNumber
     const year = new Date().getFullYear()
     const month = String(new Date().getMonth() + 1).padStart(2, '0')
     const paddedNumber = String(counter).padStart(settings.paddingDigits, '0')
     const sep = settings.separator
-
     let bookingNumber = settings.prefix
-    if (settings.includeYear) {
-      const yearStr = settings.yearFormat === 'YY' ? String(year).slice(-2) : String(year)
-      bookingNumber += sep + yearStr
-    }
-    if (settings.includeMonth) {
-      bookingNumber += sep + month
-    }
+    if (settings.includeYear) bookingNumber += sep + (settings.yearFormat === 'YY' ? String(year).slice(-2) : String(year))
+    if (settings.includeMonth) bookingNumber += sep + month
     bookingNumber += sep + paddedNumber
     return bookingNumber
   }

@@ -1,5 +1,6 @@
-import { useState } from 'react'
+import { useState, useEffect } from 'react'
 import { BarChart3, TrendingUp, Users, FileText, DollarSign, Download, Filter, Star, Award, Target, UserCheck, Shield, Briefcase } from 'lucide-react'
+import { enquiriesDb, agentsDb, guestsDb } from '../lib/db'
 
 interface ReportsProps {
   user: any
@@ -10,164 +11,50 @@ export default function Reports({ user }: ReportsProps) {
   const [dateRange, setDateRange] = useState('thisMonth')
   const [guestSearch, setGuestSearch] = useState('')
   const [guestNationality, setGuestNationality] = useState('all')
+  const [stats, setStats] = useState({ totalEnquiries: 0, totalQuotes: 0, accepted: 0, rejected: 0, pending: 0, totalAgents: 0, totalGuests: 0, totalRevenue: 0, conversionRate: 0, avgResponseTime: 'N/A' })
+  const [monthlyData, setMonthlyData] = useState<any[]>([])
+  const [agentPerformance, setAgentPerformance] = useState<any[]>([])
+  const [serviceStats] = useState<any[]>([])
+  const [rolePerformance] = useState<any[]>([])
+  const [guests, setGuests] = useState<any[]>([])
 
-  const stats = {
-    totalEnquiries: 148,
-    totalQuotes: 112,
-    accepted: 78,
-    rejected: 14,
-    pending: 20,
-    totalAgents: 34,
-    totalGuests: 210,
-    totalRevenue: 1482500,
-    conversionRate: 69.6,
-    avgResponseTime: '1.4 hrs',
-  }
+  useEffect(() => {
+    Promise.all([enquiriesDb.getAll(), agentsDb.getAll(), guestsDb.getAll()])
+      .then(([enquiries, agents, guestList]) => {
+        const confirmed = enquiries.filter(e => e.status === 'Confirmed').length
+        const cancelled = enquiries.filter(e => e.status === 'Cancelled').length
+        const pending = enquiries.filter(e => !e.status || e.status === 'Pending').length
+        const convRate = enquiries.length > 0 ? Math.round((confirmed / enquiries.length) * 100) : 0
+        setStats({ totalEnquiries: enquiries.length, totalQuotes: enquiries.length, accepted: confirmed, rejected: cancelled, pending, totalAgents: agents.length, totalGuests: guestList.length, totalRevenue: 0, conversionRate: convRate, avgResponseTime: 'N/A' })
 
-  const monthlyData = [
-    { month: 'Jul', enquiries: 18, quotes: 14, accepted: 10, revenue: 145000 },
-    { month: 'Aug', enquiries: 22, quotes: 17, accepted: 13, revenue: 178000 },
-    { month: 'Sep', enquiries: 19, quotes: 15, accepted: 11, revenue: 155000 },
-    { month: 'Oct', enquiries: 25, quotes: 20, accepted: 15, revenue: 210000 },
-    { month: 'Nov', enquiries: 30, quotes: 24, accepted: 17, revenue: 248000 },
-    { month: 'Dec', enquiries: 34, quotes: 22, accepted: 12, revenue: 546500 },
-  ]
+        const now = new Date()
+        const months: Record<string, any> = {}
+        for (let i = 5; i >= 0; i--) {
+          const d = new Date(now.getFullYear(), now.getMonth() - i, 1)
+          const key = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`
+          months[key] = { month: d.toLocaleString('en', { month: 'short' }), enquiries: 0, quotes: 0, accepted: 0, revenue: 0 }
+        }
+        enquiries.forEach(e => {
+          const key = (e.created_at || '').substring(0, 7)
+          if (months[key]) { months[key].enquiries++; months[key].quotes++; if (e.status === 'Confirmed') months[key].accepted++ }
+        })
+        setMonthlyData(Object.values(months))
 
-  const maxRevenue = Math.max(...monthlyData.map(d => d.revenue))
-  const maxEnq = Math.max(...monthlyData.map(d => d.enquiries))
+        const agentMap: Record<string, any> = {}
+        enquiries.forEach(e => {
+          const name = e.agent_name || 'Unknown'
+          if (!agentMap[name]) agentMap[name] = { name, enquiries: 0, accepted: 0, revenue: 0, flag: '🏢' }
+          agentMap[name].enquiries++
+          if (e.status === 'Confirmed') agentMap[name].accepted++
+        })
+        setAgentPerformance(Object.values(agentMap).sort((a, b) => b.enquiries - a.enquiries).slice(0, 6))
 
-  const agentPerformance = [
-    { name: 'Gulf Travels LLC', enquiries: 28, accepted: 22, revenue: 320000, flag: '🇦🇪' },
-    { name: 'Pearl Tourism', enquiries: 22, accepted: 17, revenue: 245000, flag: '🇮🇳' },
-    { name: 'Desert Adventures', enquiries: 18, accepted: 14, revenue: 198000, flag: '🇬🇧' },
-    { name: 'Emirates Vacations', enquiries: 15, accepted: 11, revenue: 165000, flag: '🇩🇪' },
-    { name: 'Oasis Tours', enquiries: 12, accepted: 8, revenue: 120000, flag: '🇫🇷' },
-    { name: 'Arabian Nights', enquiries: 10, accepted: 6, revenue: 98000, flag: '🇷🇺' },
-  ]
+        setGuests(guestList.map(g => ({ id: g.id, name: `${g.first_name} ${g.last_name}`, email: g.email || '', nationality: g.nationality || '', flag: '🌍', passport: g.passport_number || '', phone: g.phone || '', bookings: g.total_bookings || 0, totalSpent: 0, lastVisit: g.last_visit || null, status: 'Active', repeat: (g.total_bookings || 0) > 1 })))
+      })
+  }, [])
 
-  const serviceStats = [
-    { name: 'HOTEL', count: 98, revenue: 680000, color: 'bg-blue-500', pct: 85 },
-    { name: 'AIRPORT TRANSFER', count: 75, revenue: 180000, color: 'bg-sky-500', pct: 65 },
-    { name: 'VISA', count: 62, revenue: 124000, color: 'bg-green-500', pct: 54 },
-    { name: 'ATTRACTIONS', count: 55, revenue: 220000, color: 'bg-purple-500', pct: 48 },
-    { name: 'TRANSFERS - ONLY', count: 40, revenue: 145000, color: 'bg-red-500', pct: 35 },
-    { name: 'TICKETS - ONLY', count: 32, revenue: 88000, color: 'bg-pink-500', pct: 28 },
-    { name: 'OKTB', count: 18, revenue: 45500, color: 'bg-orange-500', pct: 16 },
-  ]
-
-  const recentQuotes = [
-    { ref: 'QT-2025-048', agent: 'Gulf Travels LLC', amount: 12400, status: 'Accepted', date: '28 Jan' },
-    { ref: 'QT-2025-047', agent: 'Pearl Tourism', amount: 8800, status: 'Sent', date: '27 Jan' },
-    { ref: 'QT-2025-046', agent: 'Desert Adventures', amount: 6200, status: 'Pending', date: '27 Jan' },
-    { ref: 'QT-2025-045', agent: 'Emirates Vacations', amount: 15600, status: 'Accepted', date: '26 Jan' },
-    { ref: 'QT-2025-044', agent: 'Oasis Tours', amount: 4400, status: 'Rejected', date: '25 Jan' },
-  ]
-
-  // GUESTS DATA
-  const guests = [
-    { id: 1, name: 'James Harrison', email: 'james.h@email.com', nationality: 'British', flag: '🇬🇧', passport: 'AB123456', phone: '+44 7700 900123', bookings: 5, totalSpent: 28500, lastVisit: '15 Jan 2025', status: 'Active', repeat: true },
-    { id: 2, name: 'Priya Sharma', email: 'priya.s@email.com', nationality: 'Indian', flag: '🇮🇳', passport: 'P9876543', phone: '+91 98765 43210', bookings: 3, totalSpent: 14200, lastVisit: '22 Jan 2025', status: 'Active', repeat: true },
-    { id: 3, name: 'Ahmed Al-Rashid', email: 'ahmed.r@email.com', nationality: 'UAE', flag: '🇦🇪', passport: 'AE234567', phone: '+971 50 123 4567', bookings: 8, totalSpent: 52000, lastVisit: '28 Jan 2025', status: 'Active', repeat: true },
-    { id: 4, name: 'Maria Garcia', email: 'maria.g@email.com', nationality: 'Spanish', flag: '🇪🇸', passport: 'ES789012', phone: '+34 612 345 678', bookings: 1, totalSpent: 6800, lastVisit: '10 Jan 2025', status: 'Active', repeat: false },
-    { id: 5, name: 'Wang Wei', email: 'wang.w@email.com', nationality: 'Chinese', flag: '🇨🇳', passport: 'CN345678', phone: '+86 138 0013 8000', bookings: 2, totalSpent: 18900, lastVisit: '05 Jan 2025', status: 'Active', repeat: true },
-    { id: 6, name: 'Sarah Johnson', email: 'sarah.j@email.com', nationality: 'American', flag: '🇺🇸', passport: 'US456789', phone: '+1 212 555 0123', bookings: 4, totalSpent: 32100, lastVisit: '20 Jan 2025', status: 'Active', repeat: true },
-    { id: 7, name: 'Klaus Mueller', email: 'klaus.m@email.com', nationality: 'German', flag: '🇩🇪', passport: 'DE567890', phone: '+49 170 1234567', bookings: 1, totalSpent: 9400, lastVisit: '18 Dec 2024', status: 'Inactive', repeat: false },
-    { id: 8, name: 'Fatima Al-Sayed', email: 'fatima.s@email.com', nationality: 'Saudi', flag: '🇸🇦', passport: 'SA678901', phone: '+966 50 123 4567', bookings: 6, totalSpent: 41200, lastVisit: '25 Jan 2025', status: 'Active', repeat: true },
-    { id: 9, name: 'Pierre Dubois', email: 'pierre.d@email.com', nationality: 'French', flag: '🇫🇷', passport: 'FR789012', phone: '+33 6 12 34 56 78', bookings: 2, totalSpent: 11600, lastVisit: '14 Jan 2025', status: 'Active', repeat: true },
-    { id: 10, name: 'Raj Patel', email: 'raj.p@email.com', nationality: 'Indian', flag: '🇮🇳', passport: 'P1234567', phone: '+91 99876 54321', bookings: 3, totalSpent: 19800, lastVisit: '27 Jan 2025', status: 'Active', repeat: true },
-  ]
-
-  const nationalities = ['all', 'British', 'Indian', 'UAE', 'Spanish', 'Chinese', 'American', 'German', 'Saudi', 'French']
-
-  const filteredGuests = guests.filter(g => {
-    const matchSearch = g.name.toLowerCase().includes(guestSearch.toLowerCase()) ||
-      g.nationality.toLowerCase().includes(guestSearch.toLowerCase()) ||
-      g.passport.toLowerCase().includes(guestSearch.toLowerCase())
-    const matchNationality = guestNationality === 'all' || g.nationality === guestNationality
-    return matchSearch && matchNationality
-  })
-
-  // ROLE PERFORMANCE DATA
-  const rolePerformance = [
-    {
-      role: 'ADMIN',
-      color: 'bg-red-500',
-      lightColor: 'bg-red-50',
-      borderColor: 'border-red-200',
-      textColor: 'text-red-700',
-      icon: Shield,
-      users: [
-        { name: 'Mohammed Al-Farsi', enquiries: 12, quotes: 10, accepted: 9, revenue: 142000, avgResponse: '0.8 hrs', rating: 98 },
-      ],
-      totals: { enquiries: 12, quotes: 10, accepted: 9, revenue: 142000, conversion: 90 }
-    },
-    {
-      role: 'SALES TL',
-      color: 'bg-blue-500',
-      lightColor: 'bg-blue-50',
-      borderColor: 'border-blue-200',
-      textColor: 'text-blue-700',
-      icon: Award,
-      users: [
-        { name: 'Sara Al-Mansouri', enquiries: 28, quotes: 24, accepted: 20, revenue: 310000, avgResponse: '1.1 hrs', rating: 94 },
-        { name: 'David Thompson', enquiries: 22, quotes: 19, accepted: 15, revenue: 248000, avgResponse: '1.3 hrs', rating: 89 },
-      ],
-      totals: { enquiries: 50, quotes: 43, accepted: 35, revenue: 558000, conversion: 81 }
-    },
-    {
-      role: 'SALES',
-      color: 'bg-green-500',
-      lightColor: 'bg-green-50',
-      borderColor: 'border-green-200',
-      textColor: 'text-green-700',
-      icon: Target,
-      users: [
-        { name: 'Ravi Kumar', enquiries: 18, quotes: 15, accepted: 11, revenue: 165000, avgResponse: '1.5 hrs', rating: 82 },
-        { name: 'Aisha Malik', enquiries: 16, quotes: 13, accepted: 10, revenue: 148000, avgResponse: '1.6 hrs', rating: 79 },
-        { name: 'James Wilson', enquiries: 14, quotes: 11, accepted: 8, revenue: 122000, avgResponse: '1.8 hrs', rating: 75 },
-      ],
-      totals: { enquiries: 48, quotes: 39, accepted: 29, revenue: 435000, conversion: 74 }
-    },
-    {
-      role: 'TL',
-      color: 'bg-amber-500',
-      lightColor: 'bg-amber-50',
-      borderColor: 'border-amber-200',
-      textColor: 'text-amber-700',
-      icon: Briefcase,
-      users: [
-        { name: 'Nadia Hassan', enquiries: 20, quotes: 17, accepted: 13, revenue: 198000, avgResponse: '1.2 hrs', rating: 91 },
-      ],
-      totals: { enquiries: 20, quotes: 17, accepted: 13, revenue: 198000, conversion: 76 }
-    },
-    {
-      role: 'RESERVATION EXEC',
-      color: 'bg-cyan-500',
-      lightColor: 'bg-cyan-50',
-      borderColor: 'border-cyan-200',
-      textColor: 'text-cyan-700',
-      icon: UserCheck,
-      users: [
-        { name: 'Ali Hamdan', enquiries: 8, quotes: 7, accepted: 5, revenue: 68000, avgResponse: '2.1 hrs', rating: 72 },
-        { name: 'Pooja Menon', enquiries: 6, quotes: 5, accepted: 4, revenue: 54000, avgResponse: '2.3 hrs', rating: 68 },
-        { name: 'Omar Khalid', enquiries: 4, quotes: 3, accepted: 2, revenue: 28000, avgResponse: '2.5 hrs', rating: 65 },
-      ],
-      totals: { enquiries: 18, quotes: 15, accepted: 11, revenue: 150000, conversion: 73 }
-    },
-    {
-      role: 'CONTRACTING TEAM',
-      color: 'bg-purple-500',
-      lightColor: 'bg-purple-50',
-      borderColor: 'border-purple-200',
-      textColor: 'text-purple-700',
-      icon: FileText,
-      users: [
-        { name: 'Fiona Clarke', enquiries: 0, quotes: 0, accepted: 0, revenue: 0, avgResponse: 'N/A', rating: 88, ratesUpdated: 145, sourcesManaged: 12 },
-        { name: 'Hassan Yusuf', enquiries: 0, quotes: 0, accepted: 0, revenue: 0, avgResponse: 'N/A', rating: 85, ratesUpdated: 128, sourcesManaged: 9 },
-      ],
-      totals: { enquiries: 0, quotes: 0, accepted: 0, revenue: 0, conversion: 0, ratesUpdated: 273, sourcesManaged: 21 }
-    },
-  ]
+  const maxRevenue = monthlyData.length > 0 ? Math.max(...monthlyData.map(d => d.revenue), 1) : 1
+  const maxEnq = monthlyData.length > 0 ? Math.max(...monthlyData.map(d => d.enquiries), 1) : 1
 
   const reportTabs = [
     { id: 'overview', label: 'Overview', icon: BarChart3 },

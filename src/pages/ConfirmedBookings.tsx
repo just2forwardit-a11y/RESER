@@ -100,29 +100,6 @@ export default function ConfirmedBookings({ user }: { user: any }) {
   const [whatsappMessage, setWhatsappMessage] = useState('')
 
   useEffect(() => {
-    // Load from localStorage (set by EnquiriesQuotes when status = Confirmed)
-    const stored = localStorage.getItem('confirmedBookings')
-    if (stored) {
-      try {
-        const parsed = JSON.parse(stored)
-        if (parsed.length > 0) {
-          setBookings(parsed)
-          return
-        }
-      } catch {}
-    }
-    // Also check enquiries for confirmed status
-    const enquiries = localStorage.getItem('enquiries')
-    if (enquiries) {
-      try {
-        const parsed = JSON.parse(enquiries)
-        const confirmed = parsed.filter((e: any) => e.bookingStatus === 'Confirmed')
-        if (confirmed.length > 0) {
-          setBookings([...sampleConfirmedBookings, ...confirmed])
-          return
-        }
-      } catch {}
-    }
     setBookings(sampleConfirmedBookings)
   }, [])
 

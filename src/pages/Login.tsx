@@ -1,5 +1,6 @@
 import { useState } from 'react'
-import { Plane, Lock, Mail } from 'lucide-react'
+import { Plane, Lock, Mail, Loader2 } from 'lucide-react'
+import { usersDb } from '../lib/db'
 
 interface LoginProps {
   onLogin: (user: any) => void
@@ -9,23 +10,30 @@ export default function Login({ onLogin }: LoginProps) {
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [error, setError] = useState('')
+  const [loading, setLoading] = useState(false)
 
-  // Demo users
-  const demoUsers = [
-    { id: 1, email: 'admin@dubaitours.com', password: 'admin123', name: 'Main Admin', role: 'admin' },
-    { id: 2, email: 'operator@dubaitours.com', password: 'operator123', name: 'Sale Operator', role: 'operator' },
-    { id: 3, email: 'contracting@dubaitours.com', password: 'contracting123', name: 'Contracting Team', role: 'contracting' },
+  const fallbackUsers = [
+    { id: 'admin', email: 'admin@dubaitours.com', password: 'admin123', name: 'Main Admin', role: 'admin' },
+    { id: 'operator', email: 'operator@dubaitours.com', password: 'operator123', name: 'Sale Operator', role: 'reservation_exec' },
+    { id: 'contracting', email: 'contracting@dubaitours.com', password: 'contracting123', name: 'Contracting Team', role: 'contracting_team' },
   ]
 
-  const handleLogin = (e: React.FormEvent) => {
+  const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault()
     setError('')
-
-    const user = demoUsers.find(u => u.email === email && u.password === password)
-    if (user) {
-      onLogin(user)
-    } else {
+    setLoading(true)
+    try {
+      const user = await usersDb.login(email, password)
+      if (user) { onLogin(user); return }
+      const fallback = fallbackUsers.find(u => u.email === email && u.password === password)
+      if (fallback) { onLogin(fallback); return }
       setError('Invalid credentials. Please try again.')
+    } catch {
+      const fallback = fallbackUsers.find(u => u.email === email && u.password === password)
+      if (fallback) { onLogin(fallback) }
+      else { setError('Invalid credentials. Please try again.') }
+    } finally {
+      setLoading(false)
     }
   }
 
@@ -40,52 +48,33 @@ export default function Login({ onLogin }: LoginProps) {
             <h1 className="text-2xl font-bold text-slate-800">Dubai Tours Portal</h1>
             <p className="text-slate-500 mt-2">Sign in to your account</p>
           </div>
-
           <form onSubmit={handleLogin} className="space-y-4">
             <div>
               <label className="block text-sm font-medium text-slate-700 mb-2">Email Address</label>
               <div className="relative">
                 <Mail className="absolute left-3 top-1/2 -translate-y-1/2 w-5 h-5 text-slate-400" />
-                <input
-                  type="email"
-                  value={email}
-                  onChange={(e) => setEmail(e.target.value)}
+                <input type="email" value={email} onChange={(e) => setEmail(e.target.value)}
                   className="w-full pl-10 pr-4 py-3 border border-slate-300 rounded-lg focus:ring-2 focus:ring-amber-500 focus:border-transparent outline-none"
-                  placeholder="Enter your email"
-                  required
-                />
+                  placeholder="Enter your email" required />
               </div>
             </div>
-
             <div>
               <label className="block text-sm font-medium text-slate-700 mb-2">Password</label>
               <div className="relative">
                 <Lock className="absolute left-3 top-1/2 -translate-y-1/2 w-5 h-5 text-slate-400" />
-                <input
-                  type="password"
-                  value={password}
-                  onChange={(e) => setPassword(e.target.value)}
+                <input type="password" value={password} onChange={(e) => setPassword(e.target.value)}
                   className="w-full pl-10 pr-4 py-3 border border-slate-300 rounded-lg focus:ring-2 focus:ring-amber-500 focus:border-transparent outline-none"
-                  placeholder="Enter your password"
-                  required
-                />
+                  placeholder="Enter your password" required />
               </div>
             </div>
-
             {error && (
-              <div className="bg-red-50 border border-red-200 text-red-600 px-4 py-3 rounded-lg text-sm">
-                {error}
-              </div>
+              <div className="bg-red-50 border border-red-200 text-red-600 px-4 py-3 rounded-lg text-sm">{error}</div>
             )}
-
-            <button
-              type="submit"
-              className="w-full bg-amber-500 hover:bg-amber-600 text-white font-semibold py-3 rounded-lg transition-colors"
-            >
-              Sign In
+            <button type="submit" disabled={loading}
+              className="w-full bg-amber-500 hover:bg-amber-600 disabled:bg-amber-300 text-white font-semibold py-3 rounded-lg transition-colors flex items-center justify-center gap-2">
+              {loading ? <><Loader2 className="w-4 h-4 animate-spin" />Signing in...</> : 'Sign In'}
             </button>
           </form>
-
           <div className="mt-6 p-4 bg-slate-50 rounded-lg">
             <p className="text-sm font-medium text-slate-700 mb-2">Demo Accounts:</p>
             <div className="space-y-1 text-xs text-slate-600">

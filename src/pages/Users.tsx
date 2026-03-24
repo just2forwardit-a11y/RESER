@@ -1,5 +1,6 @@
-import { useState } from 'react'
+import { useState, useEffect } from 'react'
 import { Search, Plus, Edit, Trash2, UserCircle, Shield, Mail, Phone, Key, Check, X, ChevronDown, ChevronUp, Settings } from 'lucide-react'
+import { usersDb, rolesDb } from '../lib/db'
 
 interface UsersProps {
   user: any
@@ -128,16 +129,36 @@ export default function Users({ user }: UsersProps) {
   const [editingRole, setEditingRole] = useState<Role | null>(null)
 
   const [roles, setRoles] = useState<Role[]>(DEFAULT_ROLES)
+  const [users, setUsers] = useState<UserEntry[]>([])
 
-  const [users, setUsers] = useState<UserEntry[]>([
-    { id: 1, name: 'Main Admin',          email: 'admin@dubaitours.com',        role: 'admin',            phone: '+971 50 123 4567', status: 'active',   createdAt: '2024-01-01', lastLogin: '2025-01-28 09:30' },
-    { id: 2, name: 'Ahmed Al Mansouri',   email: 'ahmed@dubaitours.com',        role: 'sales_tl',         phone: '+971 50 234 5678', status: 'active',   createdAt: '2024-02-15', lastLogin: '2025-01-28 10:15' },
-    { id: 3, name: 'Sara Khalid',         email: 'sara@dubaitours.com',         role: 'sales',            phone: '+971 50 345 6789', status: 'active',   createdAt: '2024-03-20', lastLogin: '2025-01-28 08:45' },
-    { id: 4, name: 'Mohammed Hassan',     email: 'contracting@dubaitours.com',  role: 'contracting_team', phone: '+971 50 456 7890', status: 'active',   createdAt: '2024-04-10', lastLogin: '2025-01-27 16:20' },
-    { id: 5, name: 'Fatima Al Zaabi',     email: 'fatima@dubaitours.com',       role: 'reservation_exec', phone: '+971 50 567 8901', status: 'active',   createdAt: '2024-05-01', lastLogin: '2025-01-28 11:00' },
-    { id: 6, name: 'Khalid Rahman',       email: 'khalid@dubaitours.com',       role: 'tl',               phone: '+971 50 678 9012', status: 'active',   createdAt: '2024-06-01', lastLogin: '2025-01-27 14:30' },
-    { id: 7, name: 'Layla Nasser',        email: 'layla@dubaitours.com',        role: 'reservation_exec', phone: '+971 50 789 0123', status: 'inactive', createdAt: '2024-07-10', lastLogin: '2025-01-20 11:30' },
-  ])
+  useEffect(() => {
+    usersDb.getAll().then(data => {
+      if (data.length > 0) {
+        setUsers(data.map(u => ({
+          id: u.id as any,
+          name: u.name,
+          email: u.email,
+          role: u.role || 'reservation_exec',
+          phone: u.phone || '',
+          status: (u.status as any) || 'active',
+          createdAt: u.created_at?.split('T')[0] || '',
+          lastLogin: 'N/A',
+        })))
+      }
+    })
+    rolesDb.getAll().then(data => {
+      if (data.length > 0) {
+        setRoles(data.map(r => ({
+          id: r.id,
+          name: r.name,
+          color: r.color || 'blue',
+          description: r.description || '',
+          isDefault: r.is_default || false,
+          permissions: r.permissions || [],
+        })))
+      }
+    })
+  }, [])
 
   const [newUser, setNewUser] = useState({ name: '', email: '', password: '', role: 'reservation_exec', phone: '' })
   const [newRole, setNewRole] = useState<{ name: string; color: string; description: string; permissions: string[] }>({

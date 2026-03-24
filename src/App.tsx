@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react'
+import { useState } from 'react'
 import { BrowserRouter as Router, Routes, Route, Navigate, useLocation } from 'react-router-dom'
 import Sidebar from './components/Sidebar'
 import EnquiriesQuotes from './pages/EnquiriesQuotes'
@@ -13,25 +13,20 @@ import Reports from './pages/Reports'
 import ConfirmedBookings from './pages/ConfirmedBookings'
 import Settings from './pages/Settings'
 
+let sessionUser: any = null
+
 function AppContent() {
-  const [user, setUser] = useState<any>(null)
+  const [user, setUser] = useState<any>(sessionUser)
   const location = useLocation()
 
-  useEffect(() => {
-    const savedUser = localStorage.getItem('currentUser')
-    if (savedUser) {
-      setUser(JSON.parse(savedUser))
-    }
-  }, [])
-
   const handleLogin = (userData: any) => {
+    sessionUser = userData
     setUser(userData)
-    localStorage.setItem('currentUser', JSON.stringify(userData))
   }
 
   const handleLogout = () => {
+    sessionUser = null
     setUser(null)
-    localStorage.removeItem('currentUser')
   }
 
   if (!user) {

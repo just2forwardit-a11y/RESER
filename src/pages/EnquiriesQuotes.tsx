@@ -7,6 +7,7 @@ import {
   Download, Eye, Edit, DollarSign
 } from 'lucide-react'
 import { bookingNumberService } from '../services/bookingNumberService'
+import { enquiriesDb } from '../lib/db'
 
 interface Props {
   user: any
@@ -24,6 +25,7 @@ interface FollowUp {
 
 interface BookingRecord {
   id: number
+  _dbId?: string
   reference: string
   agent: string
   agentEmail: string
@@ -46,68 +48,6 @@ interface BookingRecord {
   followUps: FollowUp[]
 }
 
-const initialBookings: BookingRecord[] = [
-  {
-    id: 1, reference: 'ENQ-2025-001', agent: 'Travel World UK', agentEmail: 'info@travelworld.uk', agentPhone: '+44 7700 900123',
-    guestName: 'James Harrison', guestEmail: 'james@email.com', adultCount: 2, childCount: 2, infantCount: 0,
-    checkIn: '2025-02-15', checkOut: '2025-02-20', nights: 5, destination: 'Dubai',
-    quoteStatus: 'Quoted', quoteAmount: 4500, quoteNumber: 'QT-2025-001', validUntil: '2025-02-05',
-    bookingStatus: 'Pending', createdAt: '2025-01-28',
-    followUps: [
-      { id: 1, type: 'email', date: '2025-01-29', time: '10:30 AM', message: 'Following up on ENQ-2025-001.', sentBy: 'Sarah (Res Exec)', status: 'replied' }
-    ]
-  },
-  {
-    id: 2, reference: 'ENQ-2025-002', agent: 'Asian Tours Pvt', agentEmail: 'bookings@asiantours.com', agentPhone: '+91 98765 43210',
-    guestName: 'Priya Sharma', guestEmail: 'priya@email.com', adultCount: 2, childCount: 0, infantCount: 0,
-    checkIn: '2025-02-20', checkOut: '2025-02-25', nights: 5, destination: 'Abu Dhabi',
-    quoteStatus: 'Quoted', quoteAmount: 2800, quoteNumber: 'QT-2025-002', validUntil: '2025-02-04',
-    bookingStatus: 'In Progress', createdAt: '2025-01-27',
-    followUps: []
-  },
-  {
-    id: 3, reference: 'ENQ-2025-003', agent: 'Euro Travel Group', agentEmail: 'ops@eurotravel.com', agentPhone: '+39 02 1234 5678',
-    guestName: 'Marco Rossi', guestEmail: 'marco@email.com', adultCount: 4, childCount: 2, infantCount: 0,
-    checkIn: '2025-03-01', checkOut: '2025-03-07', nights: 6, destination: 'Dubai',
-    quoteStatus: 'Quoted', quoteAmount: 8200, quoteNumber: 'QT-2025-003', validUntil: '2025-02-03',
-    bookingStatus: 'Confirmed', createdAt: '2025-01-26',
-    followUps: [
-      { id: 1, type: 'whatsapp', date: '2025-01-27', time: '02:15 PM', message: 'Your Dubai package quote is ready!', sentBy: 'Ahmed (Sales)', status: 'replied' }
-    ]
-  },
-  {
-    id: 4, reference: 'ENQ-2025-004', agent: 'Global Holidays', agentEmail: 'res@globalholidays.ae', agentPhone: '+971 4 234 5678',
-    guestName: 'Chen Wei', guestEmail: 'chen@email.com', adultCount: 2, childCount: 1, infantCount: 0,
-    checkIn: '2025-02-18', checkOut: '2025-02-22', nights: 4, destination: 'Dubai',
-    quoteStatus: 'Quote Pending', quoteAmount: null, quoteNumber: null, validUntil: null,
-    bookingStatus: 'Pending', createdAt: '2025-01-28',
-    followUps: []
-  },
-  {
-    id: 5, reference: 'ENQ-2025-005', agent: 'Des Adventures', agentEmail: 'info@desadventures.com', agentPhone: '+971 50 123 4567',
-    guestName: 'Fatima Al Mansoori', guestEmail: 'fatima@email.com', adultCount: 5, childCount: 2, infantCount: 1,
-    checkIn: '2025-03-10', checkOut: '2025-03-17', nights: 7, destination: 'Multi-City',
-    quoteStatus: 'Requote Required', quoteAmount: 12400, quoteNumber: 'QT-2025-005', validUntil: '2025-02-02',
-    bookingStatus: 'Pending', createdAt: '2025-01-25',
-    followUps: []
-  },
-  {
-    id: 6, reference: 'ENQ-2025-006', agent: 'Travel World UK', agentEmail: 'info@travelworld.uk', agentPhone: '+44 7700 900123',
-    guestName: 'Sarah Connor', guestEmail: 'sarah@email.com', adultCount: 2, childCount: 0, infantCount: 0,
-    checkIn: '2025-04-01', checkOut: '2025-04-05', nights: 4, destination: 'Dubai',
-    quoteStatus: 'Quoted', quoteAmount: 3200, quoteNumber: 'QT-2025-006', validUntil: '2025-01-27',
-    bookingStatus: 'Pending', createdAt: '2025-01-24',
-    followUps: []
-  },
-  {
-    id: 7, reference: 'ENQ-2025-007', agent: 'Sunrise Holidays', agentEmail: 'book@sunriseholidays.com', agentPhone: '+971 4 567 8901',
-    guestName: 'Ahmed Al Maktoum', guestEmail: 'ahmed@email.com', adultCount: 3, childCount: 1, infantCount: 0,
-    checkIn: '2025-03-20', checkOut: '2025-03-25', nights: 5, destination: 'Abu Dhabi',
-    quoteStatus: 'Requote Required', quoteAmount: 5600, quoteNumber: 'QT-2025-007', validUntil: '2025-02-10',
-    bookingStatus: 'Cancelled', createdAt: '2025-01-23',
-    followUps: []
-  },
-]
 
 const quoteStatusConfig: Record<string, { color: string; bg: string; icon: any }> = {
   'Quote Pending':    { color: 'text-amber-700',  bg: 'bg-amber-50 border-amber-200',   icon: Clock },
@@ -151,7 +91,7 @@ export default function EnquiriesQuotes({ user }: Props) {
   const [dateToFilter, setDateToFilter] = useState('')
   const [destinationFilter, setDestinationFilter] = useState('all')
   const [showAdvancedFilters, setShowAdvancedFilters] = useState(false)
-  const [bookings, setBookings] = useState<BookingRecord[]>(initialBookings)
+  const [bookings, setBookings] = useState<BookingRecord[]>([])
 
   // Confirmation modal state when booking is confirmed
   const [confirmModal, setConfirmModal] = useState<{
@@ -187,18 +127,43 @@ export default function EnquiriesQuotes({ user }: Props) {
   const [followUpMessage, setFollowUpMessage] = useState('')
   const [selectedTemplate, setSelectedTemplate] = useState(0)
 
-  // Load booking statuses from localStorage
+  // Load booking statuses from Supabase (best effort)
   useEffect(() => {
-    try {
-      const saved = localStorage.getItem('bookingStatuses')
-      if (saved) {
-        const statuses = JSON.parse(saved)
-        setBookings(prev => prev.map(b => ({
-          ...b,
-          bookingStatus: statuses[b.reference] || b.bookingStatus
-        })))
-      }
-    } catch {}
+    enquiriesDb.getAll().then(data => {
+      const records: BookingRecord[] = data.map((e, idx) => {
+        const req = e.requirements || {}
+        const checkIn = e.check_in || ''
+        const checkOut = e.check_out || ''
+        const nights = checkIn && checkOut
+          ? Math.round((new Date(checkOut).getTime() - new Date(checkIn).getTime()) / 86400000)
+          : 0
+        return {
+          id: idx + 1,
+          _dbId: e.id,
+          reference: e.reference || '',
+          agent: e.agent_name || req.agentCompany || '',
+          agentEmail: req.agentEmail || '',
+          agentPhone: req.agentPhone || '',
+          guestName: req.guestName || '',
+          guestEmail: req.guestEmail || '',
+          adultCount: e.adult_count || 0,
+          childCount: e.child_count || 0,
+          infantCount: e.infant_count || 0,
+          checkIn,
+          checkOut,
+          nights,
+          destination: e.destination || '',
+          quoteStatus: (req.quoteStatus as any) || 'Quote Pending',
+          quoteAmount: req.quoteAmount ?? null,
+          quoteNumber: req.quoteNumber ?? null,
+          validUntil: req.validUntil ?? null,
+          bookingStatus: (e.status as any) || 'Pending',
+          createdAt: e.created_at?.split('T')[0] || '',
+          followUps: req.followUps || [],
+        }
+      })
+      setBookings(records)
+    })
   }, [])
 
   const bookingStatusOptions = [
@@ -222,41 +187,29 @@ export default function EnquiriesQuotes({ user }: Props) {
       b.id === id ? { ...b, bookingStatus: newStatus as any } : b
     ))
 
-    // Save to localStorage
-    const savedStatuses = JSON.parse(localStorage.getItem('bookingStatuses') || '{}')
-    savedStatuses[booking.reference] = newStatus
-    localStorage.setItem('bookingStatuses', JSON.stringify(savedStatuses))
+    // Save status to Supabase (best effort)
+    if (booking._dbId) {
+      enquiriesDb.update(booking._dbId, { status: newStatus })
+    } else {
+      enquiriesDb.getAll().then(data => {
+        const remote = data.find(d => d.reference === booking.reference)
+        if (remote?.id) {
+          enquiriesDb.update(remote.id, { status: newStatus })
+        }
+      })
+    }
 
     // If confirmed, generate booking number and show modal
     if (newStatus === 'Confirmed') {
-      const bookingNumber = bookingNumberService.generate()
-      
-      // Save to confirmed bookings
-      const confirmedBookings = JSON.parse(localStorage.getItem('confirmedBookings') || '[]')
-      const exists = confirmedBookings.find((cb: any) => cb.reference === booking.reference)
-      
-      if (!exists) {
-        confirmedBookings.push({
-          ...booking,
+      bookingNumberService.generate(booking.reference).then(bookingNumber => {
+        setConfirmModal({
+          open: true,
           bookingNumber,
-          bookingStatus: 'Confirmed',
-          confirmedAt: new Date().toISOString()
+          reference: booking.reference,
+          guestName: booking.guestName,
+          agent: booking.agent
         })
-        localStorage.setItem('confirmedBookings', JSON.stringify(confirmedBookings))
-      }
-
-      setConfirmModal({
-        open: true,
-        bookingNumber: exists?.bookingNumber || bookingNumber,
-        reference: booking.reference,
-        guestName: booking.guestName,
-        agent: booking.agent
       })
-    } else {
-      // Remove from confirmed bookings if status changed away
-      const confirmedBookings = JSON.parse(localStorage.getItem('confirmedBookings') || '[]')
-      const filtered = confirmedBookings.filter((cb: any) => cb.reference !== booking.reference)
-      localStorage.setItem('confirmedBookings', JSON.stringify(filtered))
     }
   }
 

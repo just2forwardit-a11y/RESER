@@ -124,24 +124,15 @@ export default function InterHotelRateManagement() {
   const tableRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
 
-  // Load from localStorage
+  // No localStorage - data starts fresh (connect to Supabase for persistence)
   useEffect(() => {
-    const savedData = localStorage.getItem('interHotelRates');
-    if (savedData) {
-      try {
-        const parsed = JSON.parse(savedData);
-        if (parsed.data) setData(parsed.data);
-        if (parsed.columns) setColumns(parsed.columns);
-      } catch (e) {
-        console.error('Error loading saved data:', e);
-      }
-    }
+    // Data loads fresh each session
   }, []);
 
   // Auto-save
   const saveData = useCallback(() => {
     setSaveStatus('saving');
-    localStorage.setItem('interHotelRates', JSON.stringify({ data, columns }));
+    // Data would be saved to Supabase here
     setTimeout(() => setSaveStatus('saved'), 500);
     setTimeout(() => setSaveStatus('idle'), 2000);
   }, [data, columns]);

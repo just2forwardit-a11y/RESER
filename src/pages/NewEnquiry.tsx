@@ -10,6 +10,7 @@ import {
 } from "lucide-react";
 import { customServicesStore, CustomService } from "../services/customServicesStore";
 import { bookingNumberService } from "../services/bookingNumberService";
+import { enquiriesDb } from "../lib/db";
 import HotelRateCalculator from "../components/HotelRateCalculator";
 import { RateResult } from "../services/hotelRateEngine";
 
@@ -578,7 +579,7 @@ export default function NewEnquiry({ user }: NewEnquiryProps = {}) {
   const [hotelConfig, setHotelConfig] = useState<{ stayType: StayType; hotels?: HotelEntry[]; cityGroups?: CityGroup[] } | null>(null);
 
   // Custom services
-  const [customServices, setCustomServices] = useState<CustomService[]>(() => customServicesStore.getAll());
+  const [customServices, setCustomServices] = useState<CustomService[]>([]);
   const [selectedCustomServices, setSelectedCustomServices] = useState<Record<string, boolean>>({});
   const [customNotes, setCustomNotes] = useState<Record<string, string>>({});
 
@@ -615,9 +616,33 @@ export default function NewEnquiry({ user }: NewEnquiryProps = {}) {
     }));
   };
 
-  const handleSubmit = () => {
-    const ref = bookingNumberService.generate();
+  const handleSubmit = async () => {
+    const ref = await enquiriesDb.generateReference();
     setBookingRef(ref);
+    // Save the enquiry to Supabase
+    const services: string[] = []
+    if (selectedServices.desert) services.push('desert')
+    if (selectedServices.airportTransfer) services.push('airportTransfer')
+    if (selectedServices.visa) services.push('visa')
+    if (selectedServices.attractions) services.push('attractions')
+    if (selectedServices.oktb) services.push('oktb')
+    customServices.forEach(cs => { if (selectedServices[cs.id]) services.push(cs.id) })
+    
+    await enquiriesDb.create({
+      reference: ref,
+      agent_name: agentName || 'Direct',
+      adult_count: paxDetails.adults,
+      child_count: paxDetails.children,
+      infant_count: paxDetails.infants,
+      check_in: hotelConfig?.checkIn || '',
+      check_out: hotelConfig?.checkOut || '',
+      destination: 'Dubai',
+      status: 'New',
+      services,
+      hotel_data: hotelConfig,
+      requirements: { specialRequests, services: selectedServices },
+      created_by: 'system',
+    })
     setSubmitted(true);
   };
 
